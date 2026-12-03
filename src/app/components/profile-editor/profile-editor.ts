@@ -11,10 +11,10 @@ import {
   viewChild,
 } from '@angular/core';
 import { EditableInput } from '../../directives/editable-input';
+import { EmojiCatalog } from '../../services/emoji-catalog';
 import { NutritionStore } from '../../services/nutrition-store';
 import { UiOverlay } from '../../services/ui-overlay';
 import { calcularEdadDesdeTexto } from '../../utils/nutrition.utils';
-import { EmojiCatalog } from '../../services/emoji-catalog';
 import { EmojiPicker } from '../emoji-picker/emoji-picker';
 
 @Component({
@@ -331,6 +331,7 @@ export class ProfileEditor {
     barra.style.display = 'flex';
     editor.style.position = 'fixed';
     editor.style.inset = '0';
+    editor.style.overflowY = 'auto';
     editor.style.transition = 'none';
     editor.style.opacity = '1';
   }
@@ -347,6 +348,7 @@ export class ProfileEditor {
       if (editor) {
         editor.style.position = '';
         editor.style.inset = '';
+        editor.style.overflowY = '';
       }
     }, 0);
   }
@@ -359,6 +361,7 @@ export class ProfileEditor {
     if (editor) {
       editor.style.position = '';
       editor.style.inset = '';
+      editor.style.overflowY = '';
     }
     this.modoFocoBloqueado = false;
   }
