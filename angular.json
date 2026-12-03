@@ -25,6 +25,16 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "data.json",
+                "input": "node_modules/emojibase-data/es",
+                "output": "/assets/emojibase/es"
+              },
+              {
+                "glob": "messages.json",
+                "input": "node_modules/emojibase-data/es",
+                "output": "/assets/emojibase/es"
               }
             ],
             "styles": [

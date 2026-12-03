@@ -1,6 +1,5 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { inject, Injectable, PLATFORM_ID } from '@angular/core';
-import { EMOJIS_LLUVIA } from '../data/emojis.data';
 import { EmojiCatalog } from './emoji-catalog';
 
 interface EmojiParticula {
@@ -30,9 +29,18 @@ export class EmojiRain {
   iniciarLluvia(): void {
     if (!isPlatformBrowser(this.platformId) || this.lluviaActiva) return;
     this.lluviaActiva = true;
+    void this.arrancarLluviaAsync();
+  }
 
-    const emojisDisponibles = EMOJIS_LLUVIA.filter((e) => this.catalog.isEmojiSupported(e));
-    const pool = emojisDisponibles.length > 0 ? emojisDisponibles : EMOJIS_LLUVIA;
+  private async arrancarLluviaAsync(): Promise<void> {
+    await this.catalog.ensureLoaded();
+    if (!this.lluviaActiva) return;
+
+    const pool = this.catalog.getFoodEmojis();
+    if (pool.length === 0) {
+      this.lluviaActiva = false;
+      return;
+    }
 
     this.audioBite = new Audio(BITE_AUDIO_DATA_URI);
     this.audioBite.volume = 0.5;

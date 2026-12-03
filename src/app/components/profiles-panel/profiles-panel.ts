@@ -11,7 +11,6 @@ import {
   viewChild,
 } from '@angular/core';
 import Sortable from 'sortablejs';
-import { EMOJIS_DISPONIBLES } from '../../data/emojis.data';
 import { EmojiCatalog } from '../../services/emoji-catalog';
 import { EmojiRain } from '../../services/emoji-rain';
 import { NutritionStore } from '../../services/nutrition-store';
@@ -37,7 +36,7 @@ import { ProfileEditor } from '../profile-editor/profile-editor';
           id="lista-usuarios"
           [class.con-perfiles]="store.perfilesHumanos().length > 0"
         >
-          @for (perfil of store.perfilesHumanos(); track perfil.nombre; let idx = $index) {
+          @for (perfil of store.perfilesHumanos(); track perfil.nombre) {
             <div
               class="perfil-card"
               [class.active]="perfil.nombre === store.usuarioActivo()"
@@ -50,7 +49,7 @@ import { ProfileEditor } from '../profile-editor/profile-editor';
             >
               <div class="perfil-avatar">
                 <span class="emoji">
-                  {{ perfil.emoji || emojisDisponibles[idx % emojisDisponibles.length] }}
+                  {{ perfil.emoji || '🙂' }}
                 </span>
                 <p>{{ limpiarNombre(perfil.nombreVisual) }}</p>
               </div>
@@ -104,8 +103,6 @@ export class ProfilesPanel {
 
   private readonly listaUsuariosRef = viewChild<ElementRef<HTMLDivElement>>('listaUsuarios');
   private readonly btnEditarRef = viewChild<ElementRef<HTMLButtonElement>>('btnEditar');
-
-  readonly emojisDisponibles = EMOJIS_DISPONIBLES;
 
   private sortableInstance: Sortable | null = null;
   private trashBin: HTMLDivElement | null = null;

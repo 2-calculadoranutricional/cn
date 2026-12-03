@@ -141,15 +141,31 @@ export class EmojiPicker {
       return;
     }
 
-    categorias.forEach(({ nombre, emojis }) => {
+    let grupoActual: number | null = null;
+
+    categorias.forEach(({ group, groupName, nombre, emojis }) => {
       if (!emojis.length) return;
+
+      if (group !== grupoActual) {
+        grupoActual = group;
+        const grupoTitulo = this.doc.createElement('p');
+        grupoTitulo.textContent = groupName;
+        grupoTitulo.style.fontWeight = 'bold';
+        grupoTitulo.style.margin = '0.75rem 0 0.25rem';
+        grupoTitulo.style.padding = '0';
+        grupoTitulo.style.fontSize = '1.05rem';
+        grupoTitulo.style.width = '100%';
+        grupoTitulo.style.textAlign = 'center';
+        lista.appendChild(grupoTitulo);
+      }
 
       const titulo = this.doc.createElement('p');
       titulo.textContent = nombre;
-      titulo.style.fontWeight = 'bold';
+      titulo.style.fontWeight = '600';
       titulo.style.margin = '0rem';
       titulo.style.padding = '0';
-      titulo.style.fontSize = '1rem';
+      titulo.style.fontSize = '0.85rem';
+      titulo.style.color = '#555';
       titulo.style.width = '100%';
       titulo.style.textAlign = 'center';
       lista.appendChild(titulo);

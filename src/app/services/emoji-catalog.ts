@@ -1,20 +1,21 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
-import {
-  CATEGORIAS_EMOJIS,
-  ORDEN_CATEGORIAS_EMOJIS,
-} from '../data/emojis.data';
 
 export interface EmojiCatalogItem {
   emoji: string;
   label: string;
   hexcode: string;
   group: number;
+  subgroup: number;
   order: number;
   skins: string[];
 }
 
 export interface EmojiCategoryGroup {
+  group: number;
+  groupName: string;
+  subgroup: number;
+  subgroupKey: string;
   nombre: string;
   emojis: EmojiCatalogItem[];
 }
@@ -30,20 +31,158 @@ interface EmojibaseRawItem {
   label?: string;
   hexcode?: string;
   group?: number;
+  subgroup?: number;
   order?: number;
   skins?: EmojibaseSkinRaw[];
 }
 
-interface CachedPayload {
-  version: string;
-  items: EmojiCatalogItem[];
+interface EmojibaseMessageEntry {
+  key?: string;
+  message?: string;
+  order?: number;
 }
 
-const EMOJIBASE_VERSION = '16.0.3';
-const CACHE_KEY = 'emojibase_es_16_0_3_v3';
-const CDN_URLS = [
-  `https://cdn.jsdelivr.net/npm/emojibase-data@${EMOJIBASE_VERSION}/es/data.json`,
-  `https://unpkg.com/emojibase-data@${EMOJIBASE_VERSION}/es/data.json`,
+interface EmojibaseMessagesRaw {
+  groups?: EmojibaseMessageEntry[];
+  subgroups?: EmojibaseMessageEntry[];
+}
+
+interface CatalogPayload {
+  items: EmojiCatalogItem[];
+  groups: Record<number, string>;
+  subgroups: Record<number, string>;
+  subgroupKeys: Record<number, string>;
+}
+
+interface CachedPayload extends CatalogPayload {
+  version: string;
+}
+
+const EMOJIBASE_VERSION = '18.0.0';
+const CACHE_KEY = 'emojibase_es_18_0_0_local_v1';
+const LOCAL_ES_BASE = '/assets/emojibase/es';
+
+/**
+ * Orden de subcategorías Unicode (claves oficiales de Emojibase).
+ * Reordena este arreglo para cambiar el orden en el selector de emojis.
+ * Cualquier subcategoría nueva que no figure aquí se agregará al final.
+ */
+export const ORDEN_SUBCATEGORIAS: string[] = [
+  // Emoticonos y emociones (grupo 0)
+  'face-smiling',
+  'face-affection',
+  'face-tongue',
+  'face-hand',
+  'face-neutral-skeptical',
+  'face-sleepy',
+  'face-unwell',
+  'face-hat-glasses',
+  'face-concerned',
+  'face-negative',
+  'face-costume',
+  'cat-face',
+  'monkey-face',
+  'heart',
+  'emotion',
+
+  // Personas y cuerpo (grupo 1)
+  'hand-fingers-open',
+  'hand-fingers-partial',
+  'hand-single-finger',
+  'hand-fingers-closed',
+  'hands',
+  'hand-prop',
+  'body-parts',
+  'person',
+  'person-gesture',
+  'person-role',
+  'person-fantasy',
+  'person-activity',
+  'person-sport',
+  'person-resting',
+  'couple',
+  'family',
+  'person-symbol',
+
+  // Animales y naturaleza (grupo 3)
+  'animal-mammal',
+  'animal-bird',
+  'animal-amphibian',
+  'animal-reptile',
+  'animal-marine',
+  'animal-bug',
+  'plant-flower',
+  'plant-other',
+
+  // Comida y bebida (grupo 4)
+  'food-fruit',
+  'food-vegetable',
+  'food-prepared',
+  'food-asian',
+  'food-sweet',
+  'drink',
+  'dishware',
+
+  // Viajes y lugares (grupo 5)
+  'place-map',
+  'place-geographic',
+  'place-building',
+  'place-religious',
+  'place-other',
+  'transport-ground',
+  'transport-water',
+  'transport-air',
+  'hotel',
+  'time',
+  'sky-weather',
+
+  // Actividades (grupo 6)
+  'event',
+  'award-medal',
+  'sport',
+  'game',
+  'arts-crafts',
+
+  // Objetos (grupo 7)
+  'clothing',
+  'sound',
+  'music',
+  'musical-instrument',
+  'phone',
+  'computer',
+  'light-video',
+  'book-paper',
+  'money',
+  'mail',
+  'writing',
+  'office',
+  'lock',
+  'tool',
+  'science',
+  'medical',
+  'household',
+  'other-object',
+
+  // Símbolos (grupo 8)
+  'transport-sign',
+  'warning',
+  'arrow',
+  'religion',
+  'zodiac',
+  'av-symbol',
+  'gender',
+  'math',
+  'punctuation',
+  'currency',
+  'other-symbol',
+  'keycap',
+  'alphanum',
+  'geometric',
+
+  // Banderas (grupo 9)
+  'flag',
+  'country-flag',
+  'subdivision-flag',
 ];
 
 const EMOJI_FONT_STACK =
@@ -53,31 +192,11 @@ const TOTAL_PROBE_WIDTH = 64;
 const PROBE_HEIGHT = 28;
 const PROBE_FONT_SIZE = 16;
 
-const GROUP_TO_CATEGORY: Record<number, string> = {
-  0: 'Emoticones y personas',
-  1: 'Emoticones y personas',
-  3: 'Animales y naturaleza',
-  4: 'Comidas y bebidas',
-  5: 'Viajes y lugares',
-  6: 'Actividades',
-  7: 'Objetos',
-  8: 'Símbolos',
-  9: 'Banderas',
-};
-
-const CATEGORY_TO_GROUP: Record<string, number> = {
-  'Emoticones y personas': 0,
-  'Animales y naturaleza': 3,
-  'Comidas y bebidas': 4,
-  'Viajes y lugares': 5,
-  Actividades: 6,
-  Objetos: 7,
-  Símbolos: 8,
-  Banderas: 9,
-};
-
-const SKIN_TONES = ['🏻', '🏼', '🏽', '🏾', '🏿'];
-const SKIN_TONE_REGEX = /[\u{1F3FB}-\u{1F3FF}]/gu;
+function capitalizar(texto: string): string {
+  const limpio = texto.trim();
+  if (!limpio) return '';
+  return limpio.charAt(0).toUpperCase() + limpio.slice(1);
+}
 
 @Injectable({
   providedIn: 'root',
@@ -122,6 +241,19 @@ export class EmojiCatalog {
     return this.loadPromise;
   }
 
+  getFoodEmojis(): string[] {
+    const result: string[] = [];
+    for (const cat of this.categorias()) {
+      // Grupo 4 (Comida y bebida), excluyendo vajilla (subgroup 48)
+      if (cat.group === 4 && cat.subgroup !== 48) {
+        for (const item of cat.emojis) {
+          result.push(item.emoji);
+        }
+      }
+    }
+    return result;
+  }
+
   isEmojiSupported(emoji: string, isFlag = false, isSymbol = false): boolean {
     if (!emoji) return false;
     if (!isPlatformBrowser(this.platformId)) return true;
@@ -162,27 +294,28 @@ export class EmojiCatalog {
   private async cargarCatalogo(): Promise<void> {
     this.loading.set(true);
     try {
-      let rawItems = this.leerCacheLocal();
+      let payload = this.leerCacheLocal();
 
-      if (!rawItems) {
-        rawItems = await this.fetchDesdeCdn();
-        if (rawItems) {
-          this.guardarCacheLocal(rawItems);
+      if (!payload) {
+        payload = await this.fetchDesdeAssetsLocales();
+        if (payload && payload.items.length > 0) {
+          this.guardarCacheLocal(payload);
         }
       }
 
-      if (!rawItems || rawItems.length === 0) {
-        rawItems = this.construirFallbackLocal();
+      if (!payload || payload.items.length === 0) {
+        this.categorias.set([]);
+        return;
       }
 
-      this.procesarYPublicar(rawItems);
+      this.procesarYPublicar(payload);
       this.loaded = true;
     } finally {
       this.loading.set(false);
     }
   }
 
-  private leerCacheLocal(): EmojiCatalogItem[] | null {
+  private leerCacheLocal(): CatalogPayload | null {
     try {
       const raw = localStorage.getItem(CACHE_KEY);
       if (!raw) return null;
@@ -191,9 +324,17 @@ export class EmojiCatalog {
         parsed &&
         parsed.version === EMOJIBASE_VERSION &&
         Array.isArray(parsed.items) &&
-        parsed.items.length > 100
+        parsed.items.length > 100 &&
+        parsed.groups &&
+        parsed.subgroups &&
+        parsed.subgroupKeys
       ) {
-        return parsed.items;
+        return {
+          items: parsed.items,
+          groups: parsed.groups,
+          subgroups: parsed.subgroups,
+          subgroupKeys: parsed.subgroupKeys,
+        };
       }
     } catch {
       // ignorar cache inválido
@@ -201,136 +342,109 @@ export class EmojiCatalog {
     return null;
   }
 
-  private guardarCacheLocal(items: EmojiCatalogItem[]): void {
+  private guardarCacheLocal(payload: CatalogPayload): void {
     try {
-      const payload: CachedPayload = {
+      const cached: CachedPayload = {
         version: EMOJIBASE_VERSION,
-        items,
+        ...payload,
       };
-      localStorage.setItem(CACHE_KEY, JSON.stringify(payload));
+      localStorage.setItem(CACHE_KEY, JSON.stringify(cached));
     } catch {
       // ignorar si localStorage está lleno o bloqueado
     }
   }
 
-  private async fetchDesdeCdn(): Promise<EmojiCatalogItem[] | null> {
-    for (const url of CDN_URLS) {
-      try {
-        const res = await fetch(url, { cache: 'force-cache' });
-        if (!res.ok) continue;
-        const data = (await res.json()) as EmojibaseRawItem[];
-        if (!Array.isArray(data)) continue;
+  private async fetchDesdeAssetsLocales(): Promise<CatalogPayload | null> {
+    try {
+      const [dataRes, msgRes] = await Promise.all([
+        fetch(`${LOCAL_ES_BASE}/data.json`, { cache: 'force-cache' }),
+        fetch(`${LOCAL_ES_BASE}/messages.json`, { cache: 'force-cache' }),
+      ]);
 
-        const slim: EmojiCatalogItem[] = [];
-        for (const item of data) {
-          const emoji = item.emoji || item.unicode;
-          if (!emoji) continue;
-          if (item.group === undefined || GROUP_TO_CATEGORY[item.group] === undefined) {
-            continue;
+      if (!dataRes.ok || !msgRes.ok) return null;
+
+      const [data, messages] = (await Promise.all([
+        dataRes.json(),
+        msgRes.json(),
+      ])) as [EmojibaseRawItem[], EmojibaseMessagesRaw];
+
+      if (!Array.isArray(data) || !messages) return null;
+
+      const groups: Record<number, string> = {};
+      if (Array.isArray(messages.groups)) {
+        for (const g of messages.groups) {
+          if (typeof g.order === 'number' && g.message) {
+            groups[g.order] = capitalizar(g.message);
           }
-          const skins = Array.isArray(item.skins)
-            ? item.skins
-                .map((s) => s.emoji || s.unicode || '')
-                .filter((s) => s.length > 0)
-            : [];
-
-          slim.push({
-            emoji,
-            label: item.label || '',
-            hexcode: item.hexcode || '',
-            group: item.group,
-            order: typeof item.order === 'number' ? item.order : slim.length,
-            skins,
-          });
         }
-
-        if (slim.length > 0) {
-          return slim;
-        }
-      } catch {
-        // intentar siguiente CDN
       }
+
+      const subgroups: Record<number, string> = {};
+      const subgroupKeys: Record<number, string> = {};
+      if (Array.isArray(messages.subgroups)) {
+        for (const sg of messages.subgroups) {
+          if (typeof sg.order === 'number') {
+            if (sg.message) subgroups[sg.order] = capitalizar(sg.message);
+            if (sg.key) subgroupKeys[sg.order] = sg.key;
+          }
+        }
+      }
+
+      const slim: EmojiCatalogItem[] = [];
+      for (const item of data) {
+        const emoji = item.emoji || item.unicode;
+        if (!emoji) continue;
+        // Excluir grupo 2 (componentes de tono de piel / cabello) e ítems sin subgrupo
+        if (
+          typeof item.group !== 'number' ||
+          item.group === 2 ||
+          typeof item.subgroup !== 'number'
+        ) {
+          continue;
+        }
+
+        const skins = Array.isArray(item.skins)
+          ? item.skins
+              .map((s) => s.emoji || s.unicode || '')
+              .filter((s) => s.length > 0)
+          : [];
+
+        slim.push({
+          emoji,
+          label: item.label || '',
+          hexcode: item.hexcode || '',
+          group: item.group,
+          subgroup: item.subgroup,
+          order: typeof item.order === 'number' ? item.order : slim.length,
+          skins,
+        });
+      }
+
+      if (slim.length > 0) {
+        return { items: slim, groups, subgroups, subgroupKeys };
+      }
+    } catch {
+      // error al cargar los JSON locales
     }
     return null;
   }
 
-  private construirFallbackLocal(): EmojiCatalogItem[] {
-    const items: EmojiCatalogItem[] = [];
-    let orderCounter = 0;
-
-    ORDEN_CATEGORIAS_EMOJIS.forEach((cat) => {
-      const group = CATEGORY_TO_GROUP[cat] ?? 0;
-      Object.keys(CATEGORIAS_EMOJIS).forEach((key) => {
-        if (!key.startsWith(cat)) return;
-        for (const entry of CATEGORIAS_EMOJIS[key]) {
-          if (Array.isArray(entry)) {
-            const base = entry[0];
-            if (!base) continue;
-            items.push({
-              emoji: base,
-              label: '',
-              hexcode: '',
-              group,
-              order: orderCounter++,
-              skins: entry.slice(1),
-            });
-          } else {
-            const skins =
-              cat === 'Emoticones y personas' && this.esFallbackConTonos(key, entry)
-                ? this.generarTonosFallback(entry)
-                : [];
-            items.push({
-              emoji: entry,
-              label: '',
-              hexcode: '',
-              group,
-              order: orderCounter++,
-              skins,
-            });
-          }
-        }
-      });
-    });
-
-    return items;
-  }
-
-  private esFallbackConTonos(key: string, emoji: string): boolean {
-    if (key === 'Emoticones y personas3' || key === 'Emoticones y personas5') return false;
-    if (key === 'Emoticones y personas7' || key === 'Emoticones y personas9') return false;
-    if (key === 'Emoticones y personas10' || key === 'Emoticones y personas12') return false;
-    return !emoji.includes('\u200D') || /^[\u{1F466}-\u{1F469}\u{1F9D1}]/u.test(emoji);
-  }
-
-  private generarTonosFallback(emoji: string): string[] {
-    const clean = emoji.replace(SKIN_TONE_REGEX, '');
-    return SKIN_TONES.map((tone) => {
-      if (clean.includes('\u200D')) {
-        return clean
-          .split('\u200D')
-          .map((part, idx) => {
-            if (idx !== 0) return part;
-            const chars = Array.from(part).filter((c) => c !== '\uFE0F');
-            return chars[0] + tone + chars.slice(1).join('');
-          })
-          .join('\u200D');
-      }
-      const chars = Array.from(clean).filter((c) => c !== '\uFE0F');
-      return chars[0] + tone + chars.slice(1).join('');
-    });
-  }
-
-  private procesarYPublicar(rawItems: EmojiCatalogItem[]): void {
+  private procesarYPublicar(payload: CatalogPayload): void {
     const healMap = new Map<string, string>();
-    const grouped = new Map<string, EmojiCatalogItem[]>();
-    ORDEN_CATEGORIAS_EMOJIS.forEach((c) => grouped.set(c, []));
+    const groupedBySubgroup = new Map<
+      string,
+      {
+        group: number;
+        subgroup: number;
+        subgroupKey: string;
+        nombre: string;
+        emojis: EmojiCatalogItem[];
+      }
+    >();
 
-    const sorted = [...rawItems].sort((a, b) => a.order - b.order);
+    const sorted = [...payload.items].sort((a, b) => a.order - b.order);
 
     for (const item of sorted) {
-      const catName = GROUP_TO_CATEGORY[item.group];
-      if (!catName) continue;
-
       const isFlag = item.group === 9;
       const isSymbol = item.group === 8;
       if (!this.isEmojiSupported(item.emoji, isFlag, isSymbol)) {
@@ -348,18 +462,71 @@ export class EmojiCatalog {
         }
       }
 
-      grouped.get(catName)?.push(item);
+      const baseSubgroupKey = payload.subgroupKeys[item.subgroup] || '';
+      const esPareja =
+        baseSubgroupKey === 'family' &&
+        !item.label.trim().toLowerCase().startsWith('familia');
+      const esSombreroOGafas =
+        baseSubgroupKey === 'face-hat' || baseSubgroupKey === 'face-glasses';
+
+      const subgroupKey = esPareja
+        ? 'couple'
+        : esSombreroOGafas
+          ? 'face-hat-glasses'
+          : baseSubgroupKey;
+      const bucketId = subgroupKey || `sg_${item.subgroup}`;
+
+      let bucket = groupedBySubgroup.get(bucketId);
+      if (!bucket) {
+        const nombre = esPareja
+          ? 'Parejas'
+          : esSombreroOGafas
+            ? 'Con sombrero y con gafas'
+            : payload.subgroups[item.subgroup] || `Subcategoría ${item.subgroup}`;
+        bucket = {
+          group: item.group,
+          subgroup: item.subgroup,
+          subgroupKey,
+          nombre,
+          emojis: [],
+        };
+        groupedBySubgroup.set(bucketId, bucket);
+      }
+      bucket.emojis.push(item);
     }
 
     this.fe0fHealMap = healMap;
 
+    const orderIndex = new Map<string, number>();
+    ORDEN_SUBCATEGORIAS.forEach((key, idx) => orderIndex.set(key, idx));
+
     const result: EmojiCategoryGroup[] = [];
-    for (const nombre of ORDEN_CATEGORIAS_EMOJIS) {
-      const emojis = grouped.get(nombre) || [];
-      if (emojis.length > 0) {
-        result.push({ nombre, emojis });
-      }
+    for (const bucket of groupedBySubgroup.values()) {
+      // En 'person-symbol', ocultar siempre 👪 (1F46A) para evitar duplicado con Familia / 🧑‍🧑‍🧒
+      const emojis =
+        bucket.subgroupKey === 'person-symbol'
+          ? bucket.emojis.filter((e) => e.hexcode !== '1F46A')
+          : bucket.emojis;
+      if (emojis.length === 0) continue;
+      const groupName = payload.groups[bucket.group] || `Grupo ${bucket.group}`;
+      result.push({
+        group: bucket.group,
+        groupName,
+        subgroup: bucket.subgroup,
+        subgroupKey: bucket.subgroupKey,
+        nombre: bucket.nombre,
+        emojis,
+      });
     }
+
+    result.sort((a, b) => {
+      const idxA = orderIndex.get(a.subgroupKey);
+      const idxB = orderIndex.get(b.subgroupKey);
+      if (idxA !== undefined && idxB !== undefined) return idxA - idxB;
+      if (idxA !== undefined) return -1;
+      if (idxB !== undefined) return 1;
+      return a.subgroup - b.subgroup;
+    });
 
     this.categorias.set(result);
   }
@@ -492,9 +659,6 @@ export class EmojiCatalog {
     }
 
     // 4. Color immutability check
-    // In native color emoji fonts, color emojis completely ignore canvas fillStyle.
-    // Tofu boxes and missing glyph fallbacks are monochrome and get colored by fillStyle (red on left, blue on right).
-    // All ZWJ sequences, skin variants, faces, people, animals, food, activities, objects MUST be color emojis.
     const isColorEmoji =
       !isSymbol ||
       emoji.includes('\u200D') ||
@@ -515,7 +679,6 @@ export class EmojiCatalog {
               totalChecked++;
               const diffR = Math.abs(imgData[leftIdx] - imgData[rightIdx]);
               const diffB = Math.abs(imgData[leftIdx + 2] - imgData[rightIdx + 2]);
-              // If the glyph was tinted by fillStyle (red vs blue), count as tinted
               if (diffR > 35 || diffB > 35) {
                 tintedPixels++;
               }
@@ -527,7 +690,6 @@ export class EmojiCatalog {
         }
       }
 
-      // If more than 8% of visible pixels are tinted by the fillStyle, it's a monochrome fallback / tofu box
       if (totalChecked > 8 && tintedPixels / totalChecked > 0.08) {
         return false;
       }
