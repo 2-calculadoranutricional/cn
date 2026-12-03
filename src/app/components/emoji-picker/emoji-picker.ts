@@ -11,15 +11,7 @@ import {
   PLATFORM_ID,
   viewChild,
 } from '@angular/core';
-import {
-  aplicarTono,
-  CATEGORIAS_EMOJIS,
-  EmojiItem,
-  ORDEN_CATEGORIAS_EMOJIS,
-  soportaTonos,
-  stripSkinTones,
-  TONOS_PIEL,
-} from '../../data/emojis.data';
+import { EmojiCatalog, EmojiCatalogItem } from '../../services/emoji-catalog';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,6 +28,7 @@ export class EmojiPicker {
   private readonly doc = inject(DOCUMENT);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly catalog = inject(EmojiCatalog);
 
   readonly activo = input.required<boolean>();
   readonly emojiSeleccionado = output<string>();
@@ -51,6 +44,7 @@ export class EmojiPicker {
   private touchStartX = 0;
   private touchStartY = 0;
   private haMovido = false;
+  private longPressTriggered = false;
   private longPressTimer: ReturnType<typeof setTimeout> | null = null;
   private renderTimer: ReturnType<typeof setTimeout> | null = null;
   private spanTimers = new WeakMap<HTMLSpanElement, ReturnType<typeof setTimeout>>();
@@ -78,7 +72,9 @@ export class EmojiPicker {
 
       if (isActivo) {
         if (this.renderTimer !== null) clearTimeout(this.renderTimer);
-        this.renderTimer = setTimeout(() => this.renderizarEmojis(), 0);
+        this.renderTimer = setTimeout(() => {
+          void this.cargarYRenderizar();
+        }, 0);
       } else {
         if (this.renderTimer !== null) {
           clearTimeout(this.renderTimer);
@@ -110,33 +106,58 @@ export class EmojiPicker {
     });
   }
 
+  private async cargarYRenderizar(): Promise<void> {
+    const lista = this.listaRef()?.nativeElement;
+    if (!lista) return;
+
+    if (this.catalog.categorias().length === 0) {
+      lista.innerHTML = '';
+      const cargando = this.doc.createElement('p');
+      cargando.textContent = 'Cargando emojis...';
+      cargando.style.fontSize = '0.9rem';
+      cargando.style.color = '#666';
+      cargando.style.margin = '1rem 0';
+      lista.appendChild(cargando);
+    }
+
+    await this.catalog.ensureLoaded();
+    if (!this.activo()) return;
+
+    this.renderizarEmojis();
+  }
+
   private renderizarEmojis(): void {
     const lista = this.listaRef()?.nativeElement;
     if (!lista) return;
     lista.innerHTML = '';
 
-    ORDEN_CATEGORIAS_EMOJIS.forEach((categoria) => {
-      const dataSource: EmojiItem[] = [];
+    const categorias = this.catalog.categorias();
+    if (!categorias.length) {
+      const vacio = this.doc.createElement('p');
+      vacio.textContent = 'No se pudieron cargar los emojis.';
+      vacio.style.fontSize = '0.9rem';
+      vacio.style.color = '#666';
+      lista.appendChild(vacio);
+      return;
+    }
 
-      Object.keys(CATEGORIAS_EMOJIS).forEach((key) => {
-        if (key.startsWith(categoria)) {
-          dataSource.push(...CATEGORIAS_EMOJIS[key]);
-        }
-      });
-
-      if (!dataSource.length) return;
+    categorias.forEach(({ nombre, emojis }) => {
+      if (!emojis.length) return;
 
       const titulo = this.doc.createElement('p');
-      titulo.textContent = categoria;
+      titulo.textContent = nombre;
       titulo.style.fontWeight = 'bold';
       titulo.style.margin = '0rem';
       titulo.style.padding = '0';
       titulo.style.fontSize = '1rem';
+      titulo.style.width = '100%';
+      titulo.style.textAlign = 'center';
       lista.appendChild(titulo);
 
       const fila = this.doc.createElement('div');
       fila.className = 'fila-emoji';
       fila.style.height = '65px';
+      fila.style.width = '100%';
       fila.style.display = 'flex';
       fila.style.marginBottom = '1rem';
       fila.style.padding = '0';
@@ -146,26 +167,20 @@ export class EmojiPicker {
       fila.style.setProperty('-ms-overflow-style', 'none');
       fila.style.setProperty('scrollbar-width', 'none');
 
-      let renderizados = Math.min(dataSource.length, 30);
+      let renderizados = Math.min(emojis.length, 30);
 
-      dataSource.slice(0, 30).forEach((item) => {
-        if (Array.isArray(item)) {
-          fila.appendChild(this.crearSpanEmoji(item[0], item));
-        } else {
-          fila.appendChild(this.crearSpanEmoji(item, null));
-        }
+      emojis.slice(0, 30).forEach((entry) => {
+        fila.appendChild(this.crearSpanEmoji(entry));
       });
 
       const onScroll = () => {
-        if (renderizados < dataSource.length) {
-          dataSource.slice(renderizados).forEach((item) => {
-            if (Array.isArray(item)) {
-              fila.appendChild(this.crearSpanEmoji(item[0], item));
-            } else {
-              fila.appendChild(this.crearSpanEmoji(item, null));
-            }
+        if (renderizados < emojis.length) {
+          const frag = this.doc.createDocumentFragment();
+          emojis.slice(renderizados).forEach((entry) => {
+            frag.appendChild(this.crearSpanEmoji(entry));
           });
-          renderizados = dataSource.length;
+          fila.appendChild(frag);
+          renderizados = emojis.length;
         }
       };
 
@@ -174,43 +189,67 @@ export class EmojiPicker {
     });
   }
 
-  private crearSpanEmoji(e: string, grupoEspecial: string[] | null): HTMLSpanElement {
+  private crearSpanEmoji(entry: EmojiCatalogItem): HTMLSpanElement {
     const span = this.doc.createElement('span');
-    span.textContent = e;
+    const textNode = this.doc.createTextNode(entry.emoji);
+    span.appendChild(textNode);
+    span.dataset['emoji'] = entry.emoji;
+
     span.style.fontSize = '3rem';
     span.style.userSelect = 'none';
     span.tabIndex = 0;
     span.setAttribute('role', 'button');
-    span.setAttribute('aria-label', `Emoji ${e}`);
+    span.setAttribute('aria-label', entry.label || `Emoji ${entry.emoji}`);
+    if (entry.label) {
+      span.title = entry.label;
+    }
     span.style.position = 'relative';
     span.style.transition = 'transform 0.15s ease, filter 0.15s ease';
 
-    span.addEventListener('click', () => {
-      const seleccionado = (span.textContent || '').replace(/\uFE0F/g, '');
-      this.emojiSeleccionado.emit(seleccionado);
-      this.cerrarTonePicker();
-    });
-
-    const permitePicker = !!grupoEspecial || soportaTonos(e);
+    const validSkins = entry.skins.length > 0 ? this.catalog.getValidSkins(entry) : [];
+    const permitePicker = validSkins.length > 0;
 
     if (permitePicker) {
       span.appendChild(this.crearTriangulo());
     }
 
+    span.addEventListener('click', () => {
+      if (this.longPressTriggered) {
+        this.longPressTriggered = false;
+        return;
+      }
+      const seleccionado = span.dataset['emoji'] || entry.emoji;
+      if (this.catalog.isEmojiSupported(seleccionado)) {
+        this.emojiSeleccionado.emit(seleccionado);
+      }
+      this.cerrarTonePicker();
+    });
+
     const abrirPicker = () => {
-      if (grupoEspecial) this.mostrarTonePickerEspecial(grupoEspecial, span);
-      else if (permitePicker) this.mostrarTonePicker(e, span);
+      if (permitePicker) {
+        this.mostrarTonePicker(entry, validSkins, span, textNode);
+      }
     };
 
     span.addEventListener('contextmenu', (ev) => {
+      if (!permitePicker) return;
       ev.preventDefault();
       abrirPicker();
     });
 
     span.addEventListener('pointerdown', (ev) => {
       if (ev.pointerType === 'touch') {
-        const timer = setTimeout(abrirPicker, 450);
-        this.spanTimers.set(span, timer);
+        this.haMovido = false;
+        this.longPressTriggered = false;
+        if (permitePicker) {
+          const timer = setTimeout(() => {
+            if (!this.haMovido) {
+              this.longPressTriggered = true;
+              abrirPicker();
+            }
+          }, 450);
+          this.spanTimers.set(span, timer);
+        }
       }
     });
 
@@ -229,7 +268,14 @@ export class EmojiPicker {
     span.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault();
-        abrirPicker();
+        if (permitePicker) {
+          abrirPicker();
+        } else {
+          const seleccionado = span.dataset['emoji'] || entry.emoji;
+          if (this.catalog.isEmojiSupported(seleccionado)) {
+            this.emojiSeleccionado.emit(seleccionado);
+          }
+        }
       }
     });
 
@@ -240,6 +286,7 @@ export class EmojiPicker {
         this.touchStartX = t.clientX;
         this.touchStartY = t.clientY;
         this.haMovido = false;
+        this.longPressTriggered = false;
 
         this.longPressTimer = setTimeout(() => {
           if (!this.haMovido) this.aplicarEfectoEmoji(span);
@@ -254,7 +301,10 @@ export class EmojiPicker {
         const t = ev.touches[0];
         const dx = Math.abs(t.clientX - this.touchStartX);
         const dy = Math.abs(t.clientY - this.touchStartY);
-        if (dx > 10 || dy > 10) this.haMovido = true;
+        if (dx > 10 || dy > 10) {
+          this.haMovido = true;
+          clearSpanTimer();
+        }
       },
       { passive: true },
     );
@@ -271,6 +321,7 @@ export class EmojiPicker {
         clearTimeout(this.longPressTimer);
         this.longPressTimer = null;
       }
+      clearSpanTimer();
     });
 
     span.addEventListener('mousedown', () => this.aplicarEfectoEmoji(span));
@@ -278,17 +329,10 @@ export class EmojiPicker {
     return span;
   }
 
-  private crearTriangulo(): HTMLSpanElement {
-    const tri = this.doc.createElement('span');
-    tri.style.position = 'relative';
-    tri.style.width = '0';
-    tri.style.height = '0';
-    tri.style.borderLeft = '5px solid transparent';
-    tri.style.borderRight = '5px solid transparent';
-    tri.style.borderTop = '5px solid rgba(0,0,0,0.1)';
-    tri.style.bottom = '2px';
-    tri.style.left = '29px';
-    tri.style.transform = 'rotate(-45deg)';
+  private crearTriangulo(): HTMLElement {
+    const tri = this.doc.createElement('i');
+    tri.className = 'emoji-triangulo';
+    tri.setAttribute('aria-hidden', 'true');
     return tri;
   }
 
@@ -317,6 +361,11 @@ export class EmojiPicker {
     el.className = 'tone-picker';
     el.style.position = 'fixed';
     el.style.display = 'none';
+    el.style.flexWrap = 'wrap';
+    el.style.justifyContent = 'center';
+    el.style.maxWidth = 'min(320px, calc(100vw - 16px))';
+    el.style.maxHeight = '45vh';
+    el.style.overflowY = 'auto';
     el.style.background = '#f9f9f9';
     el.style.border = '1px solid #ccc';
     el.style.borderRadius = '10px';
@@ -324,6 +373,7 @@ export class EmojiPicker {
     el.style.zIndex = '2000';
     el.style.gap = '6px';
     el.style.alignItems = 'center';
+    el.style.boxShadow = '0 4px 14px rgba(0, 0, 0, 0.15)';
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-hidden', 'true');
     this.doc.body.appendChild(el);
@@ -337,75 +387,35 @@ export class EmojiPicker {
     this.tonePickerEl = el;
   }
 
-  private mostrarTonePicker(baseEmoji: string, targetEl: HTMLElement): void {
+  private mostrarTonePicker(
+    entry: EmojiCatalogItem,
+    validSkins: string[],
+    targetEl: HTMLSpanElement,
+    textNode: Text,
+  ): void {
     this.crearTonePicker();
     if (!this.tonePickerEl) return;
     this.tonePickerEl.innerHTML = '';
-    const baseClean = stripSkinTones(baseEmoji);
-    const variantes = [baseClean, ...TONOS_PIEL.map((t) => aplicarTono(baseClean, t))];
 
-    variantes.forEach((v) => {
+    const variantes = Array.from(new Set([entry.emoji, ...validSkins]));
+
+    variantes.forEach((variante) => {
       const btn = this.doc.createElement('button');
       btn.type = 'button';
       btn.className = 'tone-btn';
       btn.style.fontSize = '2rem';
-      btn.style.padding = '1px';
+      btn.style.padding = '2px';
       btn.style.border = 'none';
       btn.style.background = 'transparent';
-      btn.textContent = v;
+      btn.textContent = variante;
 
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        this.emojiSeleccionado.emit(v);
-
-        this.doc.querySelectorAll('.fila-emoji span').forEach((s) => {
-          const base = stripSkinTones(s.textContent || '');
-          if (base === baseClean) {
-            s.textContent = v;
-            if (soportaTonos(baseClean)) {
-              s.appendChild(this.crearTriangulo());
-            }
-          }
-        });
-
-        this.cerrarTonePicker();
-      });
-
-      this.tonePickerEl!.appendChild(btn);
-    });
-
-    this.posicionarTonePicker(targetEl);
-  }
-
-  private mostrarTonePickerEspecial(group: string[], targetEl: HTMLElement): void {
-    this.crearTonePicker();
-    if (!this.tonePickerEl) return;
-    this.tonePickerEl.innerHTML = '';
-
-    group.forEach((e) => {
-      const btn = this.doc.createElement('button');
-      btn.type = 'button';
-      btn.textContent = e;
-      btn.style.fontSize = '2rem';
-      btn.style.padding = '1px';
-      btn.style.border = 'none';
-      btn.style.background = 'transparent';
-
-      btn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        this.emojiSeleccionado.emit(e);
-
-        const baseClean = stripSkinTones(e);
-        this.doc.querySelectorAll('.fila-emoji span').forEach((s) => {
-          const base = stripSkinTones(s.textContent || '');
-          if (base === baseClean) {
-            s.textContent = e;
-            if (soportaTonos(baseClean)) {
-              s.appendChild(this.crearTriangulo());
-            }
-          }
-        });
-
+        if (this.catalog.isEmojiSupported(variante)) {
+          this.emojiSeleccionado.emit(variante);
+          targetEl.dataset['emoji'] = variante;
+          textNode.nodeValue = variante;
+        }
         this.cerrarTonePicker();
       });
 
@@ -432,6 +442,9 @@ export class EmojiPicker {
       if (left < 8) left = 8;
       if (left + pickerRect.width > window.innerWidth - 8) {
         left = window.innerWidth - pickerRect.width - 8;
+      }
+      if (top + pickerRect.height > window.innerHeight - 8) {
+        top = Math.max(8, window.innerHeight - pickerRect.height - 8);
       }
       picker.style.left = `${Math.round(left)}px`;
       picker.style.top = `${Math.round(top)}px`;

@@ -14,6 +14,7 @@ import { EditableInput } from '../../directives/editable-input';
 import { NutritionStore } from '../../services/nutrition-store';
 import { UiOverlay } from '../../services/ui-overlay';
 import { calcularEdadDesdeTexto } from '../../utils/nutrition.utils';
+import { EmojiCatalog } from '../../services/emoji-catalog';
 import { EmojiPicker } from '../emoji-picker/emoji-picker';
 
 @Component({
@@ -160,6 +161,7 @@ import { EmojiPicker } from '../emoji-picker/emoji-picker';
 })
 export class ProfileEditor {
   readonly store = inject(NutritionStore);
+  private readonly catalog = inject(EmojiCatalog);
   private readonly ui = inject(UiOverlay);
   private readonly doc = inject(DOCUMENT);
   private readonly platformId = inject(PLATFORM_ID);
@@ -222,7 +224,11 @@ export class ProfileEditor {
   }
 
   private inicializarEditor(state: ReturnType<NutritionStore['editorUsuario']>): void {
-    this.avatarSeleccionado.set(state.emojiInicial);
+    const emojiInicial =
+      state.emojiInicial && this.catalog.isEmojiSupported(state.emojiInicial)
+        ? this.catalog.normalizarEmojiGuardado(state.emojiInicial)
+        : '🙂';
+    this.avatarSeleccionado.set(emojiInicial);
     this.modoFocoBloqueado = false;
 
     const nombreDiv = this.nombreRef()?.nativeElement;
@@ -387,7 +393,10 @@ export class ProfileEditor {
   }
 
   onEmojiSeleccionado(emoji: string): void {
-    this.avatarSeleccionado.set(emoji);
+    const normalizado = this.catalog.normalizarEmojiGuardado(emoji);
+    if (this.catalog.isEmojiSupported(normalizado)) {
+      this.avatarSeleccionado.set(normalizado);
+    }
   }
 
   bloquearModoFoco(): void {

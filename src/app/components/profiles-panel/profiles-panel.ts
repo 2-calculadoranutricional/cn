@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import Sortable from 'sortablejs';
 import { EMOJIS_DISPONIBLES } from '../../data/emojis.data';
+import { EmojiCatalog } from '../../services/emoji-catalog';
 import { EmojiRain } from '../../services/emoji-rain';
 import { NutritionStore } from '../../services/nutrition-store';
 import { UiOverlay } from '../../services/ui-overlay';
@@ -96,6 +97,7 @@ export class ProfilesPanel {
   readonly store = inject(NutritionStore);
   readonly ui = inject(UiOverlay);
   private readonly rain = inject(EmojiRain);
+  private readonly catalog = inject(EmojiCatalog);
   private readonly doc = inject(DOCUMENT);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
@@ -129,6 +131,7 @@ export class ProfilesPanel {
     afterRenderEffect(() => {
       if (!isPlatformBrowser(this.platformId)) return;
       if (this.ui.activePanel() === 'panel1') {
+        void this.catalog.ensureLoaded();
         const lista = this.listaUsuariosRef()?.nativeElement;
         if (lista) {
           lista.scrollLeft = 0;

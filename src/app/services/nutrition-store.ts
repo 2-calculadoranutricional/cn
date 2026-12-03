@@ -16,6 +16,7 @@ import {
   convertir,
   soloLetras,
 } from '../utils/nutrition.utils';
+import { EmojiCatalog } from './emoji-catalog';
 import { EmojiRain } from './emoji-rain';
 import { UiOverlay } from './ui-overlay';
 
@@ -46,6 +47,7 @@ export class NutritionStore {
   private readonly doc = inject(DOCUMENT);
   private readonly ui = inject(UiOverlay);
   private readonly rain = inject(EmojiRain);
+  private readonly emojiCatalog = inject(EmojiCatalog);
 
   readonly usuariosMap = signal<Record<string, UsuarioPerfil>>({});
   readonly ordenUsuarios = signal<string[]>([]);
@@ -106,6 +108,32 @@ export class NutritionStore {
 
   constructor() {
     this.inicializarEstado();
+    if (isPlatformBrowser(this.platformId)) {
+      void this.emojiCatalog.ensureLoaded().then(() => this.normalizarEmojisPerfiles());
+    }
+  }
+
+  private normalizarEmojisPerfiles(): void {
+    let changed = false;
+    const map = this.usuariosMap();
+    const nextMap: Record<string, UsuarioPerfil> = { ...map };
+
+    for (const [key, perfil] of Object.entries(map)) {
+      if (!perfil.emoji) continue;
+      let targetEmoji = this.emojiCatalog.normalizarEmojiGuardado(perfil.emoji);
+      if (!this.emojiCatalog.isEmojiSupported(targetEmoji)) {
+        targetEmoji = '🙂';
+      }
+      if (targetEmoji !== perfil.emoji) {
+        nextMap[key] = { ...perfil, emoji: targetEmoji };
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      this.usuariosMap.set(nextMap);
+      this.guardarEnStorage();
+    }
   }
 
   private crearUsuarioObjeto(nombre: string, nombreVisual?: string, fantasma = false): UsuarioPerfil {
@@ -428,11 +456,13 @@ export class NutritionStore {
     const activo = this.usuarioActivo();
     const usuario = this.usuariosMap()[activo];
     if (!usuario) return;
+    const emojiCandidato = usuario.emoji ? this.emojiCatalog.normalizarEmojiGuardado(usuario.emoji) : '🙂';
+    const emojiInicial = this.emojiCatalog.isEmojiSupported(emojiCandidato) ? emojiCandidato : '🙂';
     this.editorUsuario.set({
       abierto: true,
       titulo: 'Editar perfil',
       nombreInicial: usuario.nombreVisual,
-      emojiInicial: usuario.emoji || '🙂',
+      emojiInicial,
       esEditar: true,
       editandoKey: activo,
     });
@@ -456,6 +486,8 @@ export class NutritionStore {
     altura: number | null;
   }): void {
     const editKey = this.editorUsuario().editandoKey;
+    const emojiCandidato = datos.emoji ? this.emojiCatalog.normalizarEmojiGuardado(datos.emoji) : '🙂';
+    const emojiSeguro = this.emojiCatalog.isEmojiSupported(emojiCandidato) ? emojiCandidato : '🙂';
 
     if (editKey && this.usuariosMap()[editKey]) {
       this.usuariosMap.update((map) => ({
@@ -463,7 +495,7 @@ export class NutritionStore {
         [editKey]: {
           ...map[editKey],
           nombreVisual: datos.nombreInput,
-          emoji: datos.emoji,
+          emoji: emojiSeguro,
           fechaNacimiento: datos.fechaNacimiento,
           edad: datos.edad,
           peso: datos.peso,
@@ -481,7 +513,7 @@ export class NutritionStore {
       }
 
       const nuevo = this.crearUsuarioObjeto(clave, datos.nombreInput, false);
-      nuevo.emoji = datos.emoji;
+      nuevo.emoji = emojiSeguro;
       nuevo.fechaNacimiento = datos.fechaNacimiento;
       nuevo.edad = datos.edad;
       nuevo.peso = datos.peso;

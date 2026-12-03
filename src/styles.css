@@ -432,11 +432,13 @@ select:focus, .select-unidad:focus {
   align-items: center;
   text-align: center;
   font-size: 4rem;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif;
   overflow: hidden;
   margin-top: 1rem;
 }
 
 .perfil-avatar p {
+  font-family: sans-serif;
   font-size: .8rem;
   font-weight: bold;
   color: black;
@@ -454,14 +456,36 @@ select:focus, .select-unidad:focus {
   color: black;
 }
 
+#lista-emojis,
+.tone-picker,
+#lluvia-emojis,
+#trash-bin {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif;
+}
+
 #lista-emojis span {
   flex: 0 0 auto;
   width: 72px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
   scroll-snap-align: center;
+  line-height: 1.15;
+}
+
+#lista-emojis span .emoji-triangulo {
+  position: absolute;
+  right: 8px;
+  bottom: 2px;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 5px solid rgba(0, 0, 0, 0.25);
+  transform: rotate(-45deg);
+  pointer-events: none;
 }
 
 #alerta-modal {

@@ -1,6 +1,7 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { inject, Injectable, PLATFORM_ID } from '@angular/core';
 import { EMOJIS_LLUVIA } from '../data/emojis.data';
+import { EmojiCatalog } from './emoji-catalog';
 
 interface EmojiParticula {
   el: HTMLSpanElement;
@@ -17,6 +18,7 @@ const BITE_AUDIO_DATA_URI =
 export class EmojiRain {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly doc = inject(DOCUMENT);
+  private readonly catalog = inject(EmojiCatalog);
 
   private lluviaActiva = false;
   private audioBite: HTMLAudioElement | null = null;
@@ -28,6 +30,9 @@ export class EmojiRain {
   iniciarLluvia(): void {
     if (!isPlatformBrowser(this.platformId) || this.lluviaActiva) return;
     this.lluviaActiva = true;
+
+    const emojisDisponibles = EMOJIS_LLUVIA.filter((e) => this.catalog.isEmojiSupported(e));
+    const pool = emojisDisponibles.length > 0 ? emojisDisponibles : EMOJIS_LLUVIA;
 
     this.audioBite = new Audio(BITE_AUDIO_DATA_URI);
     this.audioBite.volume = 0.5;
@@ -50,7 +55,7 @@ export class EmojiRain {
       if (!this.lluviaContainer) return;
       const span = this.doc.createElement('span');
       const fontSize = 48;
-      span.innerText = EMOJIS_LLUVIA[Math.floor(Math.random() * EMOJIS_LLUVIA.length)];
+      span.innerText = pool[Math.floor(Math.random() * pool.length)];
       span.style.position = 'absolute';
       span.style.top = '0px';
       span.style.fontSize = `${fontSize}px`;
